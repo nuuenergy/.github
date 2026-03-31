@@ -1,0 +1,43 @@
+name: Slack Release Notification
+
+on:
+  workflow_call:
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post to Slack
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ secrets.SLACK_RELEASES_CHANNEL_ID }}
+        run: |
+          # Build message from release data
+          REPO_NAME="${{ github.event.repository.name }}"
+          TAG_NAME="${{ github.event.release.tag_name }}"
+          RELEASE_URL="${{ github.event.release.html_url }}"
+          RELEASE_BODY="${{ github.event.release.body }}"
+
+          # Convert GitHub Markdown to Slack mrkdwn
+          # ## Headers -> *Bold*
+          SLACK_BODY=$(echo "$RELEASE_BODY" | sed 's/^## \(.*\)/*\1*/g' | sed 's/^- \*\*\(.*\)\*\*/- *\1*/g')
+
+          MESSAGE="*${REPO_NAME} ${TAG_NAME}* wurde released :rocket:
+
+          ━━━━━━━━━━━━━━━━━━━━
+
+          ${SLACK_BODY}
+
+          ━━━━━━━━━━━━━━━━━━━━
+
+          <${RELEASE_URL}|Release Notes auf GitHub>"
+
+          # Post via Slack API
+          curl -s -X POST https://slack.com/api/chat.postMessage \
+            -H "Authorization: Bearer ${SLACK_BOT_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "$(jq -n \
+              --arg channel "$SLACK_CHANNEL_ID" \
+              --arg text "$MESSAGE" \
+              '{channel: $channel, text: $text, unfurl_links: false}'
+            )"
